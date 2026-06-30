@@ -51,21 +51,26 @@ the helper is run directly without `--winebin` or `$WINEBIN`.
 
 The helper script:
 
+- warns about low host limits that are known to cause Falcon BMS crashes
 - finds Falcon 4.0 without opening a file picker
 - copies Falcon 4.0 into the prefix as `C:\Falcon 4.0`
 - writes the Falcon 4.0 registry keys expected by the BMS installer
+- creates a Proton-compatible `pfx` bridge when it is missing
 - looks for the Falcon BMS 4.38.1 setup files locally
 - downloads the official 4.38.1 torrent with `aria2c` when local files are absent
 - verifies the setup files with SHA256 before running them
 - runs the Falcon BMS installer silently
 - points Lutris at `FalconBMS_Alternative_Launcher.exe`
-- writes WPF launcher UI registry fixes for Wine
+- writes Wine registry fixes for the launcher and file associations
+- mirrors Falcon BMS registry keys between native and Wow6432Node views
 - installs the bundled Lutris media files
 
 The installer does not ship Falcon 4.0 or Falcon BMS setup payloads.
+It also does not change host sysctl or file-limit configuration. If the helper
+logs a host warning, fix that through your distro or system manager.
 
 If the launcher already exists, the helper exits successfully and leaves the
-install alone after reapplying the launcher UI registry fixes. If
+install alone after reapplying the Wine registry and prefix-layout fixes. If
 `drive_c/Falcon BMS 4.38` exists without the launcher, the helper exits with
 code `14`. That protects partial installs and user files from being overwritten.
 

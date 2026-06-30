@@ -21,6 +21,12 @@ script:
   wine:
     dxvk: true
     esync: true
+    overrides:
+      d3dcompiler_43: n,b
+      d3dcompiler_47: n,b
+      d3dx11_43: n,b
+      mscoree: n,b
+      winemenubuilder.exe: disabled
 
   installer:
   - input_menu:
@@ -37,7 +43,7 @@ script:
       prefix: $GAMEDIR
   - task:
       name: winetricks
-      app: corefonts tahoma lucida verdana gdiplus powershell dotnet48 win11
+      app: corefonts tahoma lucida verdana gdiplus d3dx11_43 d3dcompiler_43 d3dcompiler_47 powershell dotnet48 win11
       prefix: $GAMEDIR
       silent: true
   - execute:

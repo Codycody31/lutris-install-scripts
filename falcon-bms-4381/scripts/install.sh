@@ -8,6 +8,8 @@ BMS_NSISBIN="Falcon BMS_4.38.1_Full_Setup.nsisbin"
 BMS_EXE_SHA256="4d616f0020b9cc9d86a13d01bf6641cbc2f6effc9a21ea11563e7b7b78a3bad1"
 BMS_NSISBIN_SHA256="941c3c29ac06e8e168a598c496cfc8087c91be549895ad2379c5cf0252f1ee3c"
 DEFAULT_TORRENT_URL="https://cdn.falcon-bms.com/web/torrent/Falcon-BMS_4.38.1_Full_Setup.torrent"
+BMS_REG_KEY='HKLM\Software\Benchmark Sims\Falcon BMS 4.38'
+BMS_REG_KEY_WOW='HKLM\Software\Wow6432Node\Benchmark Sims\Falcon BMS 4.38'
 
 EXIT_NO_FALCON=10
 EXIT_NO_PAYLOAD=11
@@ -521,6 +523,40 @@ verify_payload() {
   verify_hash "$payload_dir/$BMS_NSISBIN" "$BMS_NSISBIN_SHA256" || return "$EXIT_BAD_HASH"
 }
 
+is_uint() {
+  case "${1:-}" in
+    ''|*[!0-9]*)
+      return 1
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+}
+
+preflight_host_checks() {
+  local mapcount
+  local filelimit
+
+  log "Checking host settings known to affect Falcon BMS on Linux."
+
+  if [ -r /proc/sys/vm/max_map_count ]; then
+    mapcount="$(cat /proc/sys/vm/max_map_count 2>/dev/null || true)"
+    if is_uint "$mapcount" && [ "$mapcount" -lt 16777216 ]; then
+      log "WARNING: vm.max_map_count is $mapcount; BenchmarkSims helper recommends at least 16777216. If BMS crashes, run: sudo sysctl -w vm.max_map_count=16777216"
+    fi
+  fi
+
+  filelimit="$(ulimit -Hn 2>/dev/null || true)"
+  if [ "$filelimit" != "unlimited" ] && is_uint "$filelimit" && [ "$filelimit" -lt 524288 ]; then
+    log "WARNING: hard open file descriptor limit is $filelimit; BenchmarkSims helper recommends at least 524288."
+  fi
+
+  if [ -r /proc/cpuinfo ] && ! grep -m1 -Eq '(^|[[:space:]])avx([[:space:]]|$)' /proc/cpuinfo 2>/dev/null; then
+    log "WARNING: CPU AVX support was not detected. Falcon BMS 4.x requires AVX-capable hardware."
+  fi
+}
+
 resolve_winebin() {
   if [ -n "$winebin" ]; then
     if [ -x "$winebin" ]; then
@@ -552,6 +588,22 @@ ensure_prefix() {
   mkdir -p "$gamedir/drive_c" || return 1
 }
 
+ensure_proton_prefix_bridge() {
+  if [ ! -d "$gamedir/drive_c" ]; then
+    return 0
+  fi
+
+  if [ -e "$gamedir/pfx" ]; then
+    if [ ! -L "$gamedir/pfx" ]; then
+      log "WARNING: $gamedir/pfx exists and is not a symlink; leaving it unchanged."
+    fi
+    return 0
+  fi
+
+  log "Creating Proton-compatible pfx bridge at $gamedir/pfx."
+  (cd "$gamedir" && ln -s . pfx) >> "$LOG_FILE" 2>&1
+}
+
 copy_falcon4() {
   local source="$1"
   local dest="$gamedir/drive_c/Falcon 4.0"
@@ -581,6 +633,36 @@ reg_add() {
   WINEPREFIX="$gamedir" WINEDEBUG="${WINEDEBUG:--all}" "$resolved_wine" reg add "$@" /f >> "$LOG_FILE" 2>&1
 }
 
+reg_query_sz() {
+  local resolved_wine="$1"
+  local key="$2"
+  local name="$3"
+
+  WINEPREFIX="$gamedir" WINEDEBUG="${WINEDEBUG:--all}" "$resolved_wine" reg query "$key" /v "$name" 2>> "$LOG_FILE" \
+    | sed -n 's/^[[:space:]]*[^[:space:]][^[:space:]]*[[:space:]]*REG_SZ[[:space:]]*//p' \
+    | head -n 1 \
+    | tr -d '\r' || true
+}
+
+mirror_bms_registry() {
+  local resolved_wine="$1"
+  local name
+  local native_value
+  local wow_value
+
+  log "Mirroring Falcon BMS registry keys between native and Wow6432Node views."
+  for name in baseDir curPatch curTheater curUpdate Key; do
+    native_value="$(reg_query_sz "$resolved_wine" "$BMS_REG_KEY" "$name")"
+    wow_value="$(reg_query_sz "$resolved_wine" "$BMS_REG_KEY_WOW" "$name")"
+
+    if [ -n "$native_value" ] && [ -z "$wow_value" ]; then
+      reg_add "$resolved_wine" "$BMS_REG_KEY_WOW" /v "$name" /t REG_SZ /d "$native_value" || log "WARNING: Unable to mirror $name into Wow6432Node registry view."
+    elif [ -z "$native_value" ] && [ -n "$wow_value" ]; then
+      reg_add "$resolved_wine" "$BMS_REG_KEY" /v "$name" /t REG_SZ /d "$wow_value" || log "WARNING: Unable to mirror $name into native registry view."
+    fi
+  done
+}
+
 write_falcon4_registry() {
   local resolved_wine="$1"
   local key
@@ -607,9 +689,10 @@ write_falcon4_registry() {
 write_launcher_ui_registry() {
   local resolved_wine="$1"
 
-  log "Writing Falcon BMS launcher UI registry fixes."
+  log "Writing Falcon BMS Wine registry fixes."
   reg_add "$resolved_wine" 'HKCU\Software\Microsoft\Avalon.Graphics' /v DisableHWAcceleration /t REG_DWORD /d 1 || return 1
   reg_add "$resolved_wine" 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d 96 || return 1
+  reg_add "$resolved_wine" 'HKCU\Software\Wine\FileOpenAssociations' /v Enable /t REG_SZ /d N || return 1
 }
 
 run_bms_installer() {
@@ -714,6 +797,7 @@ fi
 LOG_FILE="$gamedir/falcon-bms-4381-install.log"
 mkdir -p "$gamedir" || die "$EXIT_INSTALL_FAILED" "Unable to create game directory: $gamedir"
 : > "$LOG_FILE" || die "$EXIT_INSTALL_FAILED" "Unable to write install log: $LOG_FILE"
+preflight_host_checks
 
 bms_install_dir="$gamedir/drive_c/$BMS_BASE_DIR"
 launcher_exe="$bms_install_dir/Launcher/FalconBMS_Alternative_Launcher.exe"
@@ -723,7 +807,9 @@ if [ -e "$bms_install_dir" ]; then
     log "Launcher found at $launcher_exe."
     resolved_wine="$(resolve_winebin || true)"
     [ -n "$resolved_wine" ] || die "$EXIT_INSTALL_FAILED" "No Wine binary was found."
-    write_launcher_ui_registry "$resolved_wine" || die "$EXIT_INSTALL_FAILED" "Unable to write Falcon BMS launcher UI registry fixes."
+    ensure_proton_prefix_bridge || die "$EXIT_INSTALL_FAILED" "Unable to create Proton prefix bridge."
+    write_launcher_ui_registry "$resolved_wine" || die "$EXIT_INSTALL_FAILED" "Unable to write Falcon BMS Wine registry fixes."
+    mirror_bms_registry "$resolved_wine"
     exit 0
   fi
   die "$EXIT_EXISTS" "Falcon BMS install directory already exists but the launcher was not found: $bms_install_dir"
@@ -736,7 +822,9 @@ if [ "$dry_run" -eq 1 ]; then
   payload_dir="$(find_payload_dir 2>/dev/null || true)"
   log "Dry run: would copy Falcon 4.0 to $gamedir/drive_c/Falcon 4.0"
   log "Dry run: would write registry keys under HKLM\\Software\\MicroProse\\Falcon\\4.0 and HKLM\\Software\\Wow6432Node\\MicroProse\\Falcon\\4.0"
-  log "Dry run: would write launcher UI fixes under HKCU\\Software\\Microsoft\\Avalon.Graphics and HKCU\\Control Panel\\Desktop"
+  log "Dry run: would write Wine registry fixes under HKCU\\Software\\Microsoft\\Avalon.Graphics, HKCU\\Control Panel\\Desktop, and HKCU\\Software\\Wine\\FileOpenAssociations"
+  log "Dry run: would create a Proton-compatible pfx bridge when missing"
+  log "Dry run: would mirror Falcon BMS registry keys between native and Wow6432Node views"
   log "Dry run: 16K texture mode is $install_16k"
   if [ -n "$payload_dir" ]; then
     log "Dry run: found local Falcon BMS payload in $payload_dir"
@@ -758,9 +846,11 @@ verify_payload "$payload_dir" || die "$EXIT_BAD_HASH" "Falcon BMS setup hash ver
 
 [ -n "$resolved_wine" ] || die "$EXIT_INSTALL_FAILED" "No Wine binary was found."
 ensure_prefix "$resolved_wine" || die "$EXIT_INSTALL_FAILED" "Unable to prepare Wine prefix at $gamedir."
+ensure_proton_prefix_bridge || die "$EXIT_INSTALL_FAILED" "Unable to create Proton prefix bridge."
 copy_falcon4 "$falcon_dir" || die "$EXIT_INSTALL_FAILED" "Unable to copy Falcon 4.0 into the Wine prefix."
 write_falcon4_registry "$resolved_wine" || die "$EXIT_INSTALL_FAILED" "Unable to write Falcon 4.0 registry keys."
-write_launcher_ui_registry "$resolved_wine" || die "$EXIT_INSTALL_FAILED" "Unable to write Falcon BMS launcher UI registry fixes."
+write_launcher_ui_registry "$resolved_wine" || die "$EXIT_INSTALL_FAILED" "Unable to write Falcon BMS Wine registry fixes."
 run_bms_installer "$resolved_wine" "$payload_dir" || die "$EXIT_INSTALL_FAILED" "Falcon BMS installer failed. See $LOG_FILE."
+mirror_bms_registry "$resolved_wine"
 
 log "Falcon BMS installation completed."
