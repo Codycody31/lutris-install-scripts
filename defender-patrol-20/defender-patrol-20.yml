@@ -1,0 +1,41 @@
+name: "Hijong Park's Defender Patrol"
+game_slug: hijong-parks-defender-patrol
+version: Standard Itch Io (2.0 Completed)
+slug: hijong-parks-defender-patrol-itchio-standard
+runner: wine
+year: 2025
+
+require-binaries: bash, unzip
+
+script:
+  game:
+    arch: win64
+    exe: $GAMEDIR/drive_c/Defender Patrol/Defender Patrol.exe
+    prefix: $GAMEDIR
+    working_dir: $GAMEDIR/drive_c/Defender Patrol
+    launch_configs:
+      - name: VR
+        exe: $GAMEDIR/drive_c/Defender Patrol/Defender Patrol.exe
+        args: -VR
+        working_dir: $GAMEDIR/drive_c/Defender Patrol
+
+  system:
+    env:
+      WINEDEBUG: "-all"
+
+  wine:
+    dxvk: true
+    esync: true
+
+  files:
+    - game_archive: "N/A:Select Defender Patrol Standard.zip from itch.io, or Defender Patrol Supporter Edition.zip if you own it."
+
+  installer:
+    - task:
+        name: create_prefix
+        arch: win64
+        prefix: $GAMEDIR
+    - execute:
+        command: >-
+          "$SCRIPTDIR/scripts/install.sh" --archive "$game_archive" --gamedir "$GAMEDIR"
+        disable_runtime: true
