@@ -1,0 +1,50 @@
+name: Falcon BMS
+game_slug: falcon-bms
+version: 4.38.1 auto Falcon 4.0
+slug: falcon-bms-4381-auto-falcon-4
+runner: wine
+year: 2025
+
+require-binaries: bash, sha256sum
+
+script:
+  game:
+    arch: win64
+    exe: $GAMEDIR/drive_c/Falcon BMS 4.38/Launcher/FalconBMS_Alternative_Launcher.exe
+    prefix: $GAMEDIR
+    working_dir: $GAMEDIR/drive_c/Falcon BMS 4.38/Launcher
+
+  system:
+    env:
+      WINEDEBUG: '-all'
+
+  wine:
+    dxvk: true
+    esync: true
+
+  installer:
+  - input_menu:
+      description: "Install optional 16K high resolution terrain textures?"
+      id: INSTALL_16K
+      options:
+      - auto: "Use installer default"
+      - yes: "Yes, install 16K textures"
+      - no: "No, request base textures only"
+      preselect: auto
+  - task:
+      name: create_prefix
+      arch: win64
+      prefix: $GAMEDIR
+  - task:
+      name: winetricks
+      app: corefonts tahoma lucida verdana gdiplus powershell dotnet48 win11
+      prefix: $GAMEDIR
+      silent: true
+  - execute:
+      command: >-
+        "$SCRIPTDIR/scripts/install.sh" --gamedir "$GAMEDIR" --cache "$CACHE" --winebin "$WINEBIN" --install-16k "$INPUT_INSTALL_16K"
+      disable_runtime: true
+  - execute:
+      command: >-
+        "$SCRIPTDIR/scripts/install-media.sh" --slug falcon-bms --media-dir "$SCRIPTDIR/media" --year 2025 --mark-db --defer-db
+      disable_runtime: true
