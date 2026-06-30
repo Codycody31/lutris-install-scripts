@@ -34,7 +34,8 @@ Usage: $(basename "$0") [options]
 Options:
   --gamedir PATH    Wine prefix / Lutris game directory.
   --cache PATH      Cache directory for downloads.
-  --winebin PATH    Wine binary to use for registry writes and install.
+  --winebin PATH    Wine binary to use for registry writes and install. When
+                    provided, this path is used instead of system wine.
   --torrent PATH    Torrent file or URL for the Falcon BMS setup payload.
   --install-16k MODE
                     16K texture mode: auto, yes, or no.
@@ -521,13 +522,19 @@ verify_payload() {
 }
 
 resolve_winebin() {
-  if [ -n "$winebin" ] && [ -x "$winebin" ]; then
-    printf '%s\n' "$winebin"
-    return 0
+  if [ -n "$winebin" ]; then
+    if [ -x "$winebin" ]; then
+      printf '%s\n' "$winebin"
+      return 0
+    fi
+    log "Provided Wine binary is not executable: $winebin"
+    return 1
   fi
 
-  if command -v wine >/dev/null 2>&1; then
-    command -v wine
+  local system_wine
+  system_wine="$(command -v wine 2>/dev/null || true)"
+  if [ -n "$system_wine" ]; then
+    printf '%s\n' "$system_wine"
     return 0
   fi
 
@@ -595,6 +602,14 @@ write_falcon4_registry() {
     reg_add "$resolved_wine" "$mpr_key" /v MPRDetectMMX /t REG_DWORD /d 1 || return 1
     reg_add "$resolved_wine" "$mpr_key" /v MPRDetectXMM /t REG_DWORD /d 1 || return 1
   done
+}
+
+write_launcher_ui_registry() {
+  local resolved_wine="$1"
+
+  log "Writing Falcon BMS launcher UI registry fixes."
+  reg_add "$resolved_wine" 'HKCU\Software\Microsoft\Avalon.Graphics' /v DisableHWAcceleration /t REG_DWORD /d 1 || return 1
+  reg_add "$resolved_wine" 'HKCU\Control Panel\Desktop' /v LogPixels /t REG_DWORD /d 96 || return 1
 }
 
 run_bms_installer() {
@@ -706,6 +721,9 @@ if [ -e "$bms_install_dir" ]; then
   if [ -f "$launcher_exe" ]; then
     log "Falcon BMS is already installed at $bms_install_dir."
     log "Launcher found at $launcher_exe."
+    resolved_wine="$(resolve_winebin || true)"
+    [ -n "$resolved_wine" ] || die "$EXIT_INSTALL_FAILED" "No Wine binary was found."
+    write_launcher_ui_registry "$resolved_wine" || die "$EXIT_INSTALL_FAILED" "Unable to write Falcon BMS launcher UI registry fixes."
     exit 0
   fi
   die "$EXIT_EXISTS" "Falcon BMS install directory already exists but the launcher was not found: $bms_install_dir"
@@ -718,6 +736,7 @@ if [ "$dry_run" -eq 1 ]; then
   payload_dir="$(find_payload_dir 2>/dev/null || true)"
   log "Dry run: would copy Falcon 4.0 to $gamedir/drive_c/Falcon 4.0"
   log "Dry run: would write registry keys under HKLM\\Software\\MicroProse\\Falcon\\4.0 and HKLM\\Software\\Wow6432Node\\MicroProse\\Falcon\\4.0"
+  log "Dry run: would write launcher UI fixes under HKCU\\Software\\Microsoft\\Avalon.Graphics and HKCU\\Control Panel\\Desktop"
   log "Dry run: 16K texture mode is $install_16k"
   if [ -n "$payload_dir" ]; then
     log "Dry run: found local Falcon BMS payload in $payload_dir"
@@ -730,7 +749,7 @@ if [ "$dry_run" -eq 1 ]; then
   exit 0
 fi
 
-resolved_wine="$(resolve_winebin 2>/dev/null || true)"
+resolved_wine="$(resolve_winebin || true)"
 
 payload_dir="$(locate_or_download_payload 2>/dev/null || true)"
 [ -n "$payload_dir" ] || die "$EXIT_NO_PAYLOAD" "Falcon BMS setup files were not found and could not be downloaded. Install aria2c or place $BMS_EXE and $BMS_NSISBIN in Downloads."
@@ -741,6 +760,7 @@ verify_payload "$payload_dir" || die "$EXIT_BAD_HASH" "Falcon BMS setup hash ver
 ensure_prefix "$resolved_wine" || die "$EXIT_INSTALL_FAILED" "Unable to prepare Wine prefix at $gamedir."
 copy_falcon4 "$falcon_dir" || die "$EXIT_INSTALL_FAILED" "Unable to copy Falcon 4.0 into the Wine prefix."
 write_falcon4_registry "$resolved_wine" || die "$EXIT_INSTALL_FAILED" "Unable to write Falcon 4.0 registry keys."
+write_launcher_ui_registry "$resolved_wine" || die "$EXIT_INSTALL_FAILED" "Unable to write Falcon BMS launcher UI registry fixes."
 run_bms_installer "$resolved_wine" "$payload_dir" || die "$EXIT_INSTALL_FAILED" "Falcon BMS installer failed. See $LOG_FILE."
 
 log "Falcon BMS installation completed."

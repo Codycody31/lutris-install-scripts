@@ -45,6 +45,10 @@ torrent URL baked into `scripts/install.sh`.
 The Lutris YAML creates a 64-bit Wine prefix, runs the required winetricks
 components, and then calls `scripts/install.sh`.
 
+When Lutris runs the YAML, it passes its selected Wine runner through `$WINEBIN`.
+The helper treats that path as authoritative. System `wine` is only used when
+the helper is run directly without `--winebin` or `$WINEBIN`.
+
 The helper script:
 
 - finds Falcon 4.0 without opening a file picker
@@ -55,14 +59,15 @@ The helper script:
 - verifies the setup files with SHA256 before running them
 - runs the Falcon BMS installer silently
 - points Lutris at `FalconBMS_Alternative_Launcher.exe`
+- writes WPF launcher UI registry fixes for Wine
 - installs the bundled Lutris media files
 
 The installer does not ship Falcon 4.0 or Falcon BMS setup payloads.
 
 If the launcher already exists, the helper exits successfully and leaves the
-install alone. If `drive_c/Falcon BMS 4.38` exists without the launcher, the
-helper exits with code `14`. That protects partial installs and user files from
-being overwritten.
+install alone after reapplying the launcher UI registry fixes. If
+`drive_c/Falcon BMS 4.38` exists without the launcher, the helper exits with
+code `14`. That protects partial installs and user files from being overwritten.
 
 Lutris asks whether to use the upstream default, request 16K textures, or request
 base textures only.
