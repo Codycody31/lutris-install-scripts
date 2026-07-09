@@ -106,27 +106,52 @@ Exit codes from `scripts/install.sh`:
 | `13` | Wine or the Falcon BMS installer failed                         |
 | `14` | Existing BMS directory would be overwritten                     |
 
+## VR through Steam
+
+Plain Wine has no OpenXR loader, so the Lutris entry cannot do VR. Proton can.
+`scripts/vr-steam.sh` carries the full recipe in its header: add the launcher
+as a non-Steam game, force Proton Experimental, launch it once, then run the
+script to point Steam's prefix at the Lutris prefix and install the Steam
+artwork. The Lutris entry keeps working for flat-screen play.
+
 ## Media and credits
 
-Falcon BMS is developed by Benchmark Sims. The Falcon BMS branding and gallery
-screenshots are credited to the Benchmark Sims team.
+Falcon BMS is developed by Benchmark Sims. All imagery in `media/` derives from
+Benchmark Sims artwork and is credited to the Benchmark Sims team.
 
-`scripts/install-media.sh` always installs the media bundled in this package. It
-does not download or prefer remote artwork at install time.
+`scripts/install-media.sh` always installs the Lutris media bundled in this
+package. It does not download or prefer remote artwork at install time.
+`scripts/vr-steam.sh` installs the Steam set.
 
-- `media/banner.jpg`: Lutris-hosted Falcon BMS banner
-- `media/cover.jpg`: local portrait composition from a Benchmark Sims gallery
-  screenshot and the official Falcon BMS logo
-- `media/icon.png`: resized copy of the official Falcon BMS site icon
+Lutris set:
 
-Cover source:
+- `media/cover.jpg`: 600x900 portrait composed from a Benchmark Sims gallery
+  screenshot and the Falcon BMS 4.38 logo lockup
+- `media/banner.jpg`: 460x173 banner from the same scene, framed wider
+- `media/icon.png`: the two-jet motif from the logo lockup
 
-- `https://api.falcon-bms.com/uploads/2560x1080_14_411937c7a1.png`
+Steam set (matches the non-Steam shortcut artwork slots):
+
+- `media/steam/wide.jpg`: 920x430 wide capsule, same scene as the banner
+- `media/steam/hero.jpg`: 3840x1240 hero cut from the 4.38.1 21:9 splash art
+- `media/steam/logo.png`: transparent logo lockup, 1280 wide
+- `media/steam/icon.png`: 256x256 version of the icon
+
+The logo lockup is rebuilt from official sources rather than upscaled: the
+FALCON BMS wordmark comes from the technical manual cover, and the Benchmark
+Sims script, jets, and contrails come from the gallery watermark, color-matched
+across instances. The underline is redrawn to match.
+
+Scene sources:
+
+- cover, banner, wide: `https://api.falcon-bms.com/uploads/2560x1080_14_411937c7a1.png`
+  with the baked watermark patched out
+- hero: `Data/Art/Splash/Enter0_21x9.jpg` from the 4.38.1 install
 
 The public Falcon BMS gallery and API record for `2560x1080_14.png` do not
 publish an individual screenshot author. The image is credited here to Benchmark
 Sims, which is the attribution published by the Falcon BMS site.
 
-The cover is local packaging art for Lutris. It is not official Falcon BMS cover
-art. Falcon 4.0 and Falcon BMS installer payloads are not redistributed by this
-package.
+All of this is local packaging art for Lutris and Steam shortcuts. It is not
+official Falcon BMS cover art. Falcon 4.0 and Falcon BMS installer payloads are
+not redistributed by this package.
